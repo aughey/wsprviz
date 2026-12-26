@@ -1,5 +1,7 @@
 # WSPRviz
 
+**[Open WSPRviz](https://aughey.github.io/wsprviz/)**
+
 Search [WSPR.live](https://wspr.live/) reports by callsign, UTC time range, and optional band. The default “Who received me” mode finds stations that heard your transmissions. Select “What I received” to find transmissions decoded by your receiver. The Leptos frontend runs entirely in the browser and queries WSPR.live directly over HTTPS, returning up to 500 spots, newest first. No application server, proxy, API key, or backend deployment is required.
 
 Use the TX power filter to compare 500 mW, 1 W, 5 W, 10 W, 25 W, 50 W, and 100 W within the selected time range. These match the message's encoded power of 27, 30, 37, 40, 44, 47, and 50 dBm respectively. “All powers” includes every reported power. Filters are included in the WSPR.live database query before the 500-spot limit, and apply to both the map and table.
