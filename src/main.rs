@@ -1,9 +1,8 @@
+#[cfg(any(target_arch = "wasm32", test))]
 mod search;
 
 #[cfg(target_arch = "wasm32")]
 mod app;
-#[cfg(not(target_arch = "wasm32"))]
-mod server;
 
 #[cfg(target_arch = "wasm32")]
 fn main() {
@@ -11,7 +10,6 @@ fn main() {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    server::serve().await
+fn main() {
+    println!("WSPRviz runs in the browser. Use `trunk serve` to preview or `trunk build --release` to build a static site.");
 }

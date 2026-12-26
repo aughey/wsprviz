@@ -1,7 +1,7 @@
 # wspr-live-client
 
 Minimal standalone asynchronous Rust library for querying WSPR.live transmission and reception reports.
-The WSPRviz server uses this library to run searches. The default `http` feature provides the native client. With default features disabled, the library exposes the shared `Reception` type for the Leptos frontend.
+The default `http` feature provides the native client. WSPRviz uses `default-features = false, features = ["query"]` to share validated SQL generation and report types with its browser frontend, which sends HTTPS GET requests directly to WSPR.live. With all features disabled, the library exposes only the shared report and direction types.
 
 ## Run an example
 
@@ -37,6 +37,8 @@ all comparisons are performed using UTC epoch seconds. The default result limit 
 maximum is 5,000. Results are sorted newest first.
 
 Queries default to reports received by the callsign. Use `.direction(wspr_live_client::SpotDirection::Transmitted)` to find reports of that callsign's transmissions, matching `tx_sign`.
+
+For browser clients or a custom HTTP transport, enable the `query` feature and use `ReceptionQuery::sql()` to validate the filters and build SQL. Send it as the single URL-encoded `query` parameter to `wspr_live_client::ENDPOINT` and decode the JSON response's `data` array as `Vec<Reception>`.
 
 ## Data notes
 

@@ -160,6 +160,28 @@ th {
   background: #e6efec;
 }
 
+.sort-column {
+  width: 100%;
+  padding: .2rem 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: inherit;
+  font-weight: 600;
+}
+
+.sort-column:hover {
+  color: #115d50;
+}
+
+tbody tr:hover td, tbody tr:focus-within td {
+  background: #fff5cc;
+}
+
+[data-station-role]:hover, [data-station-role]:focus-visible {
+  text-decoration: underline;
+}
+
 tbody tr:last-child td {
   border-bottom: 0;
 }

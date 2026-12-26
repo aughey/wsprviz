@@ -2,9 +2,9 @@ use chrono::{TimeDelta, Utc};
 use gloo_net::http::Request;
 use leptos::{html, prelude::*, task::spawn_local};
 use wasm_bindgen::prelude::*;
-use wspr_live_client::{Reception, SpotDirection};
+use wspr_live_client::{ENDPOINT, Reception, SpotDirection};
 
-use crate::search::{DATETIME_FORMAT, SEARCH_PATH, SPOT_LIMIT, SearchRequest};
+use crate::search::{DATETIME_FORMAT, SPOT_LIMIT, SearchRequest};
 
 #[wasm_bindgen(module = "/src/map.js")]
 extern "C" {
@@ -40,7 +40,7 @@ fn ReceptionMap(reports: String, direction: SpotDirection) -> impl IntoView {
                     SpotDirection::Received => " Transmitting stations",
                 }}</span>
         </div>
-        <p class="map-help">"Markers show grid-square centers. Select a marker for station details."</p>
+        <p class="map-help">"Markers show grid-square centers. Hover a table row or focus a station to highlight it. Select a marker for details."</p>
         <p role="alert">{move || error.get()}</p>
         <div node_ref=target id="reception-map" class="reception-map" tabindex="0"
             role="region" aria-label="Map of receiver and transmitting stations" />
@@ -212,6 +212,11 @@ pub fn App() -> impl IntoView {
                         <option value="">"All powers"</option>
                         <option value="27">"500 mW"</option>
                         <option value="30">"1 W"</option>
+                        <option value="37">"5 W"</option>
+                        <option value="40">"10 W"</option>
+                        <option value="44">"25 W"</option>
+                        <option value="47">"50 W"</option>
+                        <option value="50">"100 W"</option>
                     </select>
                 </label>
                 <button type="submit" disabled=searching>"Search"</button>
@@ -232,22 +237,25 @@ pub fn App() -> impl IntoView {
 }
 
 async fn search(request: SearchRequest) -> Result<Vec<Reception>, String> {
-    let response = Request::post(SEARCH_PATH)
-        .json(&request)
-        .map_err(|_| "Could not prepare the search request.")?
+    #[derive(serde::Deserialize)]
+    struct ClickHouseResponse {
+        data: Vec<Reception>,
+    }
+
+    let sql = request.sql()?;
+    let response = Request::get(ENDPOINT)
+        .query([("query", sql.as_str())])
         .send()
         .await
-        .map_err(|_| "Could not reach the search server. Try again.")?;
+        .map_err(|_| "Could not reach WSPR.live. Check your connection and try again.")?;
     if !response.ok() {
-        return Err(response
-            .text()
-            .await
-            .unwrap_or_else(|_| "Search failed. Try again.".into()));
+        return Err(format!("WSPR.live returned HTTP {}. Try again shortly.", response.status()));
     }
     response
-        .json()
+        .json::<ClickHouseResponse>()
         .await
-        .map_err(|_| "The search server returned an invalid response.".into())
+        .map(|response| response.data)
+        .map_err(|_| "WSPR.live returned an invalid response. Try again shortly.".into())
 }
 
 fn results(spots: &[Reception], direction: SpotDirection) -> impl IntoView + use<> {
@@ -260,16 +268,56 @@ fn results(spots: &[Reception], direction: SpotDirection) -> impl IntoView + use
             SpotDirection::Received => format!("{count} reports you received"),
         }
     };
-    let rows = spots
-        .iter()
-        .map(|spot| {
+    let sorting = RwSignal::new((0_usize, true));
+    let reports = StoredValue::new(spots.to_vec());
+    let headers = ["Time (UTC)", "Receiver", "RX grid", "Transmitter", "TX grid",
+        "Frequency (Hz)", "TX power (W)", "SNR (dB)", "Distance (km)"]
+        .into_iter().enumerate().map(|(column, label)| view! {
+            <th scope="col" class={if column >= 5 { "number" } else { "" }}
+                aria-sort=move || {
+                    let (active, descending) = sorting.get();
+                    if active != column { "none" } else if descending { "descending" } else { "ascending" }
+                }>
+                <button type="button" class="sort-column" on:click=move |_| {
+                    sorting.update(|(active, descending)| {
+                        *descending = *active == column && !*descending;
+                        *active = column;
+                    });
+                }>
+                    {label}
+                    <span aria-hidden="true">{move || {
+                        let (active, descending) = sorting.get();
+                        if active != column { " ↕" } else if descending { " ▼" } else { " ▲" }
+                    }}</span>
+                </button>
+            </th>
+        }).collect_view();
+    let rows = move || {
+        let (column, descending) = sorting.get();
+        let mut spots = reports.get_value();
+        spots.sort_by(|a, b| {
+            let order = match column {
+                0 => a.time.cmp(&b.time),
+                1 => a.rx_sign.cmp(&b.rx_sign),
+                2 => a.rx_loc.cmp(&b.rx_loc),
+                3 => a.tx_sign.cmp(&b.tx_sign),
+                4 => a.tx_loc.cmp(&b.tx_loc),
+                5 => a.frequency.cmp(&b.frequency),
+                6 => a.power.cmp(&b.power),
+                7 => a.snr.cmp(&b.snr),
+                _ => a.distance.cmp(&b.distance),
+            };
+            if descending { order.reverse() } else { order }
+        });
+        spots.into_iter().map(|spot| {
             view! {
-                <tr>
+                <tr data-rx-sign=spot.rx_sign.clone() data-rx-loc=spot.rx_loc.clone()
+                    data-tx-sign=spot.tx_sign.clone() data-tx-loc=spot.tx_loc.clone()>
                     <td>{spot.time.clone()}</td>
-                    <td>{spot.rx_sign.clone()}</td>
-                    <td>{spot.rx_loc.clone()}</td>
-                    <td>{spot.tx_sign.clone()}</td>
-                    <td>{spot.tx_loc.clone()}</td>
+                    <td data-station-role="rx" tabindex="0">{spot.rx_sign.clone()}</td>
+                    <td data-station-role="rx" tabindex="0">{spot.rx_loc.clone()}</td>
+                    <td data-station-role="tx" tabindex="0">{spot.tx_sign.clone()}</td>
+                    <td data-station-role="tx" tabindex="0">{spot.tx_loc.clone()}</td>
                     <td class="number">{spot.frequency}</td>
                     <td class="number">{format!("{:.3}", 10_f64.powf((f64::from(spot.power) - 30.0) / 10.0))}</td>
                     <td class="number">{spot.snr}</td>
@@ -277,23 +325,14 @@ fn results(spots: &[Reception], direction: SpotDirection) -> impl IntoView + use
                 </tr>
             }
         })
-        .collect_view();
+        .collect_view()
+    };
     view! {
         <p role="status">{summary}</p>
         <ReceptionMap reports=serde_json::to_string(spots).expect("reception reports serialize") direction />
         <div class="results-table" tabindex="0" role="region" aria-label="Reception reports table">
-            <table>
-                <thead><tr>
-                    <th scope="col">"Time (UTC)"</th>
-                    <th scope="col">"Receiver"</th>
-                    <th scope="col">"RX grid"</th>
-                    <th scope="col">"Transmitter"</th>
-                    <th scope="col">"TX grid"</th>
-                    <th scope="col" class="number">"Frequency (Hz)"</th>
-                    <th scope="col" class="number">"TX power (W)"</th>
-                    <th scope="col" class="number">"SNR (dB)"</th>
-                    <th scope="col" class="number">"Distance (km)"</th>
-                </tr></thead>
+            <table id="reception-map-table">
+                <thead><tr>{headers}</tr></thead>
                 <tbody>{rows}</tbody>
             </table>
         </div>

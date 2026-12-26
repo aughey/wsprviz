@@ -6,7 +6,8 @@ description = "Small read-only Rust client for wspr.live reception reports"
 
 [features]
 default = ["http"]
-http = ["dep:chrono", "dep:reqwest", "dep:thiserror"]
+query = ["dep:chrono", "dep:thiserror"]
+http = ["query", "dep:reqwest"]
 
 [dependencies]
 chrono = { version = "0.4", features = ["serde"], optional = true }

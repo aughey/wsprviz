@@ -6,16 +6,10 @@ edition = "2024"
 [dependencies]
 chrono = "0.4"
 serde = { version = "1", features = ["derive"] }
+wspr-live-client = { path = "wspr-live-client", default-features = false, features = ["query"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 gloo-net = { version = "0.6", default-features = false, features = ["http", "json"] }
 leptos = { version = "0.8.23", features = ["csr"] }
 wasm-bindgen = "0.2"
 serde_json = "1"
-wspr-live-client = { path = "wspr-live-client", default-features = false }
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-axum = "0.8"
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
-tower-http = { version = "0.6", features = ["fs"] }
-wspr-live-client = { path = "wspr-live-client" }

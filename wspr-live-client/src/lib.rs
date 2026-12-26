@@ -3,19 +3,19 @@
 
 use serde::{Deserialize, Serialize};
 
-#[cfg(feature = "http")]
+#[cfg(feature = "query")]
 use chrono::{DateTime, Utc};
 #[cfg(feature = "http")]
 use std::time::Duration;
 
-#[cfg(feature = "http")]
-const ENDPOINT: &str = "https://db1.wspr.live/";
-#[cfg(feature = "http")]
+#[cfg(feature = "query")]
+pub const ENDPOINT: &str = "https://db1.wspr.live/";
+#[cfg(feature = "query")]
 const DEFAULT_LIMIT: u32 = 500;
-#[cfg(feature = "http")]
+#[cfg(feature = "query")]
 const MAX_LIMIT: u32 = 5_000;
 
-#[cfg(feature = "http")]
+#[cfg(feature = "query")]
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("invalid callsign: use 1-20 ASCII letters, digits, or /")]
@@ -24,6 +24,7 @@ pub enum Error {
     InvalidTimeRange,
     #[error("limit must be between 1 and {MAX_LIMIT}")]
     InvalidLimit,
+    #[cfg(feature = "http")]
     #[error("WSPR.live request failed: {0}")]
     Http(#[from] reqwest::Error),
 }
@@ -55,7 +56,7 @@ pub enum SpotDirection {
     Received,
 }
 
-#[cfg(feature = "http")]
+#[cfg(feature = "query")]
 #[derive(Debug, Clone)]
 pub struct ReceptionQuery {
     pub callsign: String,
@@ -69,7 +70,7 @@ pub struct ReceptionQuery {
     pub direction: SpotDirection,
 }
 
-#[cfg(feature = "http")]
+#[cfg(feature = "query")]
 impl ReceptionQuery {
     pub fn new(callsign: impl Into<String>, start: DateTime<Utc>, end: DateTime<Utc>) -> Self {
         Self { callsign: callsign.into(), start, end, band: None, power: None, limit: DEFAULT_LIMIT, direction: SpotDirection::Received }
@@ -95,7 +96,8 @@ impl ReceptionQuery {
         self
     }
 
-    fn sql(&self) -> Result<String, Error> {
+    /// Build a validated, read-only query for the WSPR.live HTTP endpoint.
+    pub fn sql(&self) -> Result<String, Error> {
         let callsign = self.callsign.trim().to_ascii_uppercase();
         if callsign.is_empty()
             || callsign.len() > 20
@@ -165,7 +167,7 @@ impl WsprLiveClient {
     }
 }
 
-#[cfg(all(test, feature = "http"))]
+#[cfg(all(test, feature = "query"))]
 mod tests {
     use super::*;
     use chrono::TimeZone;

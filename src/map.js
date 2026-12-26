@@ -62,6 +62,14 @@ export function createMap(target, reports, transmitted) {
     }),
     zIndex: 1,
   });
+  const highlightStyle = new ol.style.Style({
+    image: new ol.style.Circle({
+      radius: 12,
+      fill: new ol.style.Fill({ color: "#ffe066" }),
+      stroke: new ol.style.Stroke({ color: "#172626", width: 3 }),
+    }),
+    zIndex: 3,
+  });
   const features = Array.from(stations.values(), station => {
     // Web Mercator has a finite latitude range.
     const [longitude, latitude] = station.coordinates;
@@ -111,6 +119,37 @@ export function createMap(target, reports, transmitted) {
   map.on("pointermove", event => {
     container.style.cursor = map.hasFeatureAtPixel(event.pixel) ? "pointer" : "";
   });
+  const featureByStation = new Map(features.map(feature => [
+    JSON.stringify([feature.get("role"), feature.get("callsign"), feature.get("grid")]), feature,
+  ]));
+  const table = document.getElementById(`${target}-table`);
+  let highlighted;
+  const clearHighlight = () => {
+    if (!highlighted) return;
+    highlighted.setStyle(highlighted.get("role") === homeRole ? homeStyle : remoteStyle);
+    highlighted = undefined;
+  };
+  const highlightStation = event => {
+    const row = event.target.closest("tr[data-rx-sign]");
+    const role = event.target.closest("[data-station-role]")?.dataset.stationRole
+      ?? (transmitted ? "rx" : "tx");
+    const feature = row && featureByStation.get(JSON.stringify([
+      role, row.getAttribute(`data-${role}-sign`),
+      row.getAttribute(`data-${role}-loc`).trim().toUpperCase(),
+    ]));
+    if (feature === highlighted) return;
+    clearHighlight();
+    if (feature) {
+      highlighted = feature;
+      feature.setStyle(highlightStyle);
+    }
+  };
+  // Delegate events so highlighting also works after the table is sorted.
+  const tableEvents = [
+    ["mouseover", highlightStation], ["mouseleave", clearHighlight],
+    ["focusin", highlightStation], ["focusout", clearHighlight],
+  ];
+  for (const [type, handler] of tableEvents) table?.addEventListener(type, handler);
   const resize = new ResizeObserver(() => {
     map.updateSize();
     if (features.length) {
@@ -119,13 +158,14 @@ export function createMap(target, reports, transmitted) {
   });
   resize.observe(container);
   const id = ++nextId;
-  maps.set(id, { map, resize, tileStatus, popup });
+  maps.set(id, { map, resize, tileStatus, popup, table, tableEvents });
   return id;
 }
 
 export function disposeMap(id) {
   const entry = maps.get(id);
   if (!entry) return;
+  for (const [type, handler] of entry.tableEvents) entry.table?.removeEventListener(type, handler);
   entry.resize.disconnect();
   entry.map.setTarget(undefined);
   entry.map.dispose();
